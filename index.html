@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f3a5f">
+<title>여행 플래너</title>
+<meta name="claude:search" content="모바일에서 여행 일정, 예상 경비, 준비물을 보고 고치는 여행 플래너 앱입니다. 날짜별 시간표, 단가와 수량으로 자동 합계가 나오는 경비표, 체크하는 준비물 목록이 있습니다. 남색 상단 바와 하단 탭으로 된 휴대폰 앱 같은 화면이며, 오사카 2박 3일 여행이 예시로 들어 있습니다.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
+<style>
+:root{color-scheme:light dark;--navy:#1f3a5f;--chipbg:light-dark(#dce6f1,#22364f);--bg:light-dark(#f4f6f9,#0f1722);--card:light-dark(#fff,#18222f);--ink:light-dark(#1d2330,#e8edf3);--muted:light-dark(#5f6b7a,#9aa7b6);--line:light-dark(#e3e7ec,#2a3645);--warnbg:light-dark(#fff2cc,#4a3b0d);--warnink:light-dark(#7a5600,#ffd97a);--ok:light-dark(#2e7d32,#7bd389);--bad:light-dark(#c62828,#ff8a80);--accent:light-dark(#1f3a5f,#8fb8ea);--total:light-dark(#e2efda,#1f3424)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{margin:0}
+body{font:16px/1.5 Pretendard,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;background:var(--bg);color:var(--ink);overflow-x:clip;padding-bottom:calc(68px + env(safe-area-inset-bottom))}
+button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid #6fa8ff;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:6px;background:var(--navy);color:#fff;padding:10px 10px;padding-top:calc(10px + env(safe-area-inset-top))}
+.top h1{flex:1;margin:0;font-size:18px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ib{background:none;border:0;color:#fff;font-size:22px;width:44px;height:44px;border-radius:10px}
+.ib:hover{background:rgba(255,255,255,.14)}
+.status{font-size:12px;opacity:.8;white-space:nowrap}
+.menu{position:fixed;top:60px;right:10px;z-index:30;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.2);display:flex;flex-direction:column;overflow:hidden;min-width:230px}
+.menu button{background:none;border:0;text-align:left;padding:14px 16px;border-bottom:1px solid var(--line)}
+.menu button:last-child{border-bottom:0}
+</style>
+<header class="top">
+  <button id="backBtn" class="ib" hidden aria-label="여행 목록으로">‹</button>
+  <h1 id="title">여행 플래너</h1>
+  <span id="status" class="status"></span>
+  <button id="menuBtn" class="ib" aria-label="메뉴">⋯</button>
+</header>
+<div id="menu" class="menu" hidden>
+  <button data-action="csv">경비 CSV 내려받기</button>
+  <button data-action="json">전체 데이터 JSON 내려받기</button>
+  <button data-action="copy">전체 데이터 복사</button>
+  <button data-action="paste">데이터 붙여넣어 가져오기</button>
+  <button data-action="reset-sample">오사카 예시 처음 상태로</button>
+</div>
+
+<style>
+main{max-width:760px;margin:0 auto;padding:14px 12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+.card h2{font-size:17px;margin:0}.card h3{font-size:15px;margin:0 0 4px}
+.muted{color:var(--muted);font-size:13px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sp{flex:1}
+.btn{border:1px solid var(--accent);background:var(--navy);color:#fff;min-height:40px;padding:6px 14px;border-radius:10px;font-weight:600}
+.btn.ghost{background:transparent;color:var(--accent)}
+.btn.s{min-height:34px;padding:4px 10px;font-size:14px}
+.btn.danger{border-color:var(--bad);background:transparent;color:var(--bad)}
+.trip{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:10px}
+.trip strong{display:block;font-size:17px}
+.hero{background:var(--navy);color:#fff;border-radius:18px;padding:18px;margin-bottom:12px}
+.hero .big{font-size:32px;font-weight:800;line-height:1.1}
+.hero .lab{font-size:13px;opacity:.8}
+.hero .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
+.hero .grid b{display:block;font-size:17px}
+.hero .ok{color:#9ee6a6}.hero .bad{color:#ffb4ab}
+.kv{display:grid;grid-template-columns:78px minmax(0,1fr);gap:6px 10px;font-size:15px;margin:10px 0 0}
+.kv dt{color:var(--muted)}.kv dd{margin:0;white-space:pre-wrap}
+.warn{display:inline-block;background:var(--warnbg);color:var(--warnink);border-radius:6px;padding:2px 7px;font-size:13px;margin-top:4px}
+.src{font-size:12px;color:var(--muted);margin-top:3px;overflow-wrap:anywhere}
+.src a{color:var(--accent)}
+.daylink{display:flex;gap:10px;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:12px 0}
+.daylink b{color:var(--accent);white-space:nowrap}
+</style>
+<main id="app"></main>
+
+<style>
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;margin-bottom:6px;scroll-snap-type:x mandatory}
+.chip{flex:none;scroll-snap-align:start;border:1px solid var(--line);background:var(--card);border-radius:999px;min-height:40px;padding:6px 14px;white-space:nowrap}
+.chip.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.tl{list-style:none;margin:8px 0 0;padding:0}
+.ev{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;padding:12px 0;border-top:1px solid var(--line)}
+.ev .t{font-weight:800;color:var(--accent)}
+.ev .p{font-weight:700}
+.ev .m{font-size:13px;color:var(--muted);margin-top:4px;display:flex;flex-wrap:wrap;gap:4px 12px}
+.ev button.ed{margin-top:6px}
+.ex{border-top:1px solid var(--line);padding:12px 0}
+.ex .nm{font-weight:600}
+.ex .calc{display:grid;grid-template-columns:minmax(0,1.3fr) auto minmax(0,.8fr) auto minmax(0,1.4fr);gap:6px;align-items:center;margin-top:8px}
+.ex input{width:100%;min-height:42px;padding:6px 8px;border:1px solid var(--line);border-radius:10px;background:var(--bg);text-align:right;font-size:16px}
+.ex .amt{text-align:right;font-weight:700;line-height:1.2}
+.ex .amt small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+.cat{display:inline-block;font-size:12px;background:var(--chipbg);border-radius:6px;padding:1px 7px;margin-right:6px}
+.bars .r{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:8px;align-items:center;font-size:14px;padding:5px 0}
+.bars .b{height:10px;border-radius:5px;background:var(--line);overflow:hidden}
+.bars .b i{display:block;height:100%;background:var(--accent)}
+.tot{background:var(--total);border-radius:12px;padding:12px;margin-top:10px;display:grid;gap:4px}
+.tot div{display:flex;justify-content:space-between;gap:10px}.tot b{white-space:nowrap}
+.fx{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--muted);margin-top:6px;flex-wrap:wrap}
+.fx input{width:96px;min-height:40px;padding:4px 8px;border:1px solid var(--line);border-radius:10px;background:var(--bg);text-align:right;font-size:16px}
+.chk{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
+.chk input{width:24px;height:24px;margin:1px 0 0;accent-color:var(--navy);flex:none}
+.chk .tx{flex:1}.chk.done .tx>span:first-child{text-decoration:line-through;color:var(--muted)}
+.chk .x{background:none;border:0;color:var(--muted);width:40px;height:40px;border-radius:10px;font-size:18px}
+.prog{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:10px 0 4px}.prog i{display:block;height:100%;background:var(--accent)}
+.empty{text-align:center;color:var(--muted);padding:28px 0}
+</style>
+
+<style>
+.tabs{position:fixed;bottom:0;left:0;right:0;z-index:10;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.tabs button{background:none;border:0;min-height:56px;color:var(--muted);font-weight:700;font-size:15px}
+.tabs button.on{color:var(--accent);box-shadow:inset 0 3px 0 var(--accent)}
+dialog{border:0;border-radius:18px;padding:0;width:min(540px,94vw);max-height:90vh;background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog form{padding:16px;display:flex;flex-direction:column;gap:10px}
+dialog h2{margin:0;font-size:18px}
+dialog label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+dialog input,dialog select,dialog textarea{min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:16px}
+dialog .g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+dialog .acts{display:flex;gap:8px;margin-top:6px}
+dialog p{margin:0}
+</style>
+<nav id="tabs" class="tabs" hidden>
+  <button data-tab="overview" class="on">개요</button>
+  <button data-tab="schedule">일정</button>
+  <button data-tab="expenses">경비</button>
+  <button data-tab="checklist">준비물</button>
+</nav>
+<dialog id="dlg"><form method="dialog" id="dlgForm"></form></dialog>
+
+<script type="application/json" id="trip-data" data-app>{"trips": [{"id": "sample-osaka", "name": "오사카 2박 3일 (예시)", "destination": "일본 오사카", "startDate": "2026-12-26", "endDate": "2026-12-28", "people": 2, "budget": null, "transport": "항공(오사카 10:00 도착 / 17:00 출발), 현지는 지하철·전철·도보", "memo": "빡빡하지 않게: 쇼핑(GU·DANTON·유니클로) + 카페 + 맛집(스시 2, 도톤보리 라멘 1, 야키니쿠 1) + 연말 일루미네이션\n도착·출발 공항을 간사이국제공항(KIX)으로 가정함. 이타미(ITM)라면 공항 이동 구간을 바꿔야 함. 그랜드프런트 크리스마스 트리·나카노시마 '빛의 르네상스' 프로젝션 매핑은 12/25에 끝나서 일정에서 뺐음.", "currency": "JPY", "fxRate": 850, "days": [{"title": "도착 · 신사이바시 쇼핑 · 미도스지 일루미네이션 · 야키니쿠", "date": "2026-12-26", "events": [{"time": "10:00", "place": "간사이국제공항(KIX)", "activity": "도착 → 입국 심사, 짐 찾기, 유심/eSIM 개통", "transport": "-", "distance": "-", "duration": "약 60분", "hours": "-", "note": "도착 공항 확인 필요(KIX로 가정)", "source": "", "checked": ""}, {"time": "11:10", "place": "KIX → 미나미모리마치역", "activity": "난카이 공항급행 → 텐가차야역에서 사카이스지선으로 환승 → 미나미모리마치역", "transport": "난카이선 + 지하철 사카이스지선", "distance": "약 48km", "duration": "약 70분", "hours": "-", "note": "운임 약 1,210엔(경로 검색 기준), 시각은 당일 다시 확인", "source": "에키탄 ekitan.com 관서공항↔텐마바시 경로검색", "checked": "2026-12-14"}, {"time": "12:30", "place": "프리미어 호텔 캐빈 프레지던트 오사카", "activity": "짐 맡기기(체크인은 15:00부터)", "transport": "도보", "distance": "역 바로 위", "duration": "1분", "hours": "체크인 15:00 / 체크아웃 11:00", "note": "", "source": "오사카관광국 osaka-info.jp/ko/spot/premier-hotel-cabin-osaka/", "checked": "2026-12-14"}, {"time": "12:45", "place": "하루코마 본점(春駒本店) — 스시 ①", "activity": "덴진바시스지 상점가의 오래된 서서 먹는 듯한 대중 스시집. 참치·토로 추천. 줄이 길 수 있음", "transport": "도보", "distance": "약 600m", "duration": "약 8분", "hours": "11:00~21:30, 화요일 휴무, 12/31~1/4 휴무", "note": "가격 확인 필요(1인 약 3,000엔 추정)", "source": "co-trip.jp/spot/48670 (春駒本店)", "checked": "2026-12-14"}, {"time": "14:00", "place": "미나미모리마치역 → 나가호리바시역", "activity": "신사이바시스지로 이동(환승 없이 한 번에)", "transport": "지하철 사카이스지선", "distance": "약 3km", "duration": "약 8분 + 도보 5분", "hours": "-", "note": "", "source": "", "checked": ""}, {"time": "14:20", "place": "UNIQLO SHINSAIBASHI", "activity": "신사이바시스지 상점가 입구의 대형 유니클로(B1~4층)", "transport": "도보", "distance": "-", "duration": "쇼핑 약 60분", "hours": "운영 시간 확인 필요", "note": "연말 특별 영업 시간 확인 필요", "source": "WWD JAPAN wwdjapan.com/articles/1693302", "checked": "2026-12-14"}, {"time": "15:30", "place": "유니클로 신사이바시스지 상점가점 + GU 신사이바시점", "activity": "한 건물에 유니클로(B1~2층) + GU(3~4층). GU 집중 쇼핑", "transport": "도보", "distance": "약 600m", "duration": "도보 8분 + 쇼핑 60분", "hours": "운영 시간 확인 필요", "note": "", "source": "유니클로 공식 보도자료 uniqlo.com (2021-09-13)", "checked": "2026-12-14"}, {"time": "16:40", "place": "카페 — 단케(Danke) 신사이바시 또는 르 프리미에 카페", "activity": "쇼핑 후 휴식. 타베로그 킷사텐 백명점 2026 선정", "transport": "도보", "distance": "약 500m", "duration": "약 50분", "hours": "운영 시간 확인 필요", "note": "가격 확인 필요", "source": "타베로그 tabelog.com/en/matome/32625/", "checked": "2026-12-14"}, {"time": "17:40", "place": "미도스지 일루미네이션", "activity": "신사이바시 → 난바 구간 산책하며 일루미네이션 감상(무료)", "transport": "도보", "distance": "약 1km", "duration": "약 30분", "hours": "11/3~12/31, 약 17:00~01:00", "note": "", "source": "todolist-japan.com/en/osaka-winter-illuminations/", "checked": "2026-12-14"}, {"time": "18:30", "place": "마쓰사카규 야키니쿠 M 호젠지요코초점 — 야키니쿠", "activity": "마쓰사카 소고기 야키니쿠. 영어 메뉴 있음. 예약 권장", "transport": "도보", "distance": "약 400m", "duration": "약 90분", "hours": "디너 17:00~23:00 (L.O. 22:30)", "note": "평균 1인 약 10,000엔. 연말이라 미리 예약 추천", "source": "구루나비 gurunavi.com/en/c259101/rst (M 法善寺横丁店)", "checked": "2026-12-14"}, {"time": "20:15", "place": "도톤보리 · 호젠지요코초", "activity": "글리코 간판 야경, 돈키호테 구경(가볍게)", "transport": "도보", "distance": "약 300m", "duration": "약 45분", "hours": "-", "note": "", "source": "", "checked": ""}, {"time": "21:15", "place": "닛폰바시역 → 미나미모리마치역", "activity": "호텔로 복귀 후 체크인", "transport": "지하철 사카이스지선", "distance": "약 4km", "duration": "약 15분", "hours": "-", "note": "", "source": "", "checked": ""}]}, {"title": "우메다 쇼핑(DANTON) · 나카자키초 카페 · 일루미네이션 · 도톤보리 라멘", "date": "2026-12-27", "events": [{"time": "08:30", "place": "호텔 조식 뷔페", "activity": "호텔 자랑인 조식 뷔페(라쿠텐트래블·자란넷 수상)", "transport": "-", "distance": "-", "duration": "약 60분", "hours": "-", "note": "조식 포함 여부·가격 확인 필요", "source": "오사카관광국 osaka-info.jp/ko/spot/premier-hotel-cabin-osaka/", "checked": "2026-12-14"}, {"time": "10:30", "place": "미나미모리마치역 → 히가시우메다역", "activity": "우메다로 이동", "transport": "지하철 다니마치선", "distance": "약 1.5km", "duration": "약 2분 + 도보 10분", "hours": "-", "note": "", "source": "라쿠텐트래블 travel.rakuten.com (호텔 소개 페이지)", "checked": "2026-12-14"}, {"time": "10:50", "place": "비숍(Bshop) 그랜드프런트 오사카 남관", "activity": "DANTON 취급 매장. 그랜드프런트·루쿠아 함께 구경", "transport": "도보", "distance": "-", "duration": "쇼핑 약 70분", "hours": "운영 시간 확인 필요", "note": "DANTON 재고·취급 여부 확인 필요. 대안: 로프트맨 COOP 우메다(차야마치), 비숍 난바파크스", "source": "fashion-press.net/brands/4208 (DANTON 취급점)", "checked": "2026-12-14"}, {"time": "12:00", "place": "GU 우메다점 / 루쿠아", "activity": "전날 못 산 GU 아이템 보충", "transport": "도보", "distance": "약 300m", "duration": "약 40분", "hours": "운영 시간 확인 필요", "note": "", "source": "", "checked": ""}, {"time": "13:00", "place": "가메스시 총본점(亀すし 総本店) — 스시 ②", "activity": "히가시우메다의 가성비 좋은 노포 스시집. 영어 메뉴 있음", "transport": "도보", "distance": "약 700m", "duration": "약 70분", "hours": "토 11:30~22:30 / 일·공휴일 11:30~21:30", "note": "예약 불가. 점심 1인 약 2,000~4,000엔", "source": "구루나비 gurunavi.com/en/kbhr400 (亀すし 総本店)", "checked": "2026-12-14"}, {"time": "14:30", "place": "나카자키초 카페 거리", "activity": "오래된 민가를 고친 골목 카페·잡화점 산책. 카페 다이요노토(크림소다) 또는 타비노네(도넛·사이폰 커피)", "transport": "도보", "distance": "약 1km", "duration": "약 90분", "hours": "타비노네 10:00~19:00 화요일 휴무 / 다이요노토는 운영 시간 확인 필요", "note": "", "source": "enjoy-osaka-kyoto-kobe.com/ko/article/nakazaki-cho_cafe/", "checked": "2026-12-14"}, {"time": "16:15", "place": "나카자키초역 → 미나미모리마치역", "activity": "호텔에서 쇼핑백 두고 잠깐 휴식", "transport": "지하철 다니마치선", "distance": "약 2km", "duration": "약 5분", "hours": "-", "note": "", "source": "", "checked": ""}, {"time": "17:30", "place": "UMEKITA 샴페인 골드 일루미네이션", "activity": "그랜드프런트·우메키타 공원 일대 샴페인골드 조명(무료)", "transport": "지하철 다니마치선 + 도보", "distance": "약 2km", "duration": "이동 15분 + 감상 40분", "hours": "17:00~24:00, ~2027-02-28", "note": "크리스마스 트리 쇼는 12/25 종료", "source": "vegcale.com (GRAND WISH CHRISTMAS 2026 / UMEKITA WINTER)", "checked": "2026-12-14"}, {"time": "18:40", "place": "우메다역 → 난바역", "activity": "도톤보리로 이동", "transport": "지하철 미도스지선", "distance": "약 4km", "duration": "약 8분", "hours": "-", "note": "", "source": "", "checked": ""}, {"time": "19:00", "place": "도톤보리 가무쿠라 본점 — 도톤보리 라멘", "activity": "배추가 듬뿍 들어간 담백한 간장 라멘 '오이시이 라멘'", "transport": "도보", "distance": "약 500m", "duration": "약 50분", "hours": "평일 ~23시, 토·일·공휴일 ~05시", "note": "운영 시간 확인 필요. 대안: 긴류 라멘(24시간)", "source": "타베로그 tabelog.com/matome/7478/", "checked": "2026-12-14"}, {"time": "20:00", "place": "도톤보리 야경 · 미도스지 일루미네이션", "activity": "강변 산책, 사진 찍기", "transport": "도보", "distance": "-", "duration": "약 50분", "hours": "일루미네이션 ~01:00", "note": "", "source": "", "checked": ""}, {"time": "21:00", "place": "닛폰바시역 → 미나미모리마치역", "activity": "호텔 복귀", "transport": "지하철 사카이스지선", "distance": "약 4km", "duration": "약 15분", "hours": "-", "note": "", "source": "", "checked": ""}]}, {"title": "호텔 주변 여유롭게 · 귀국", "date": "2026-12-28", "events": [{"time": "08:30", "place": "호텔 조식 또는 덴진바시 카페", "activity": "느긋하게 아침", "transport": "-", "distance": "-", "duration": "약 60분", "hours": "-", "note": "", "source": "", "checked": ""}, {"time": "09:45", "place": "오사카 텐만구", "activity": "연말 분위기의 신사 산책, 새해 소원", "transport": "도보", "distance": "약 200m", "duration": "약 30분", "hours": "운영 시간 확인 필요", "note": "", "source": "라쿠텐트래블 travel.rakuten.com (호텔 소개 페이지)", "checked": "2026-12-14"}, {"time": "10:30", "place": "호텔 체크아웃", "activity": "짐은 프런트에 맡기기", "transport": "도보", "distance": "-", "duration": "약 15분", "hours": "체크아웃 11:00", "note": "짐 보관 가능 여부 확인 필요", "source": "오사카관광국 osaka-info.jp/ko/spot/premier-hotel-cabin-osaka/", "checked": "2026-12-14"}, {"time": "10:45", "place": "덴진바시스지 상점가", "activity": "일본에서 가장 긴 상점가. 기념품·간식·드럭스토어 쇼핑", "transport": "도보", "distance": "-", "duration": "약 75분", "hours": "-", "note": "", "source": "", "checked": ""}, {"time": "12:00", "place": "덴진바시스지 점심", "activity": "가벼운 점심(우동·오코노미야키 등 자유)", "transport": "도보", "distance": "-", "duration": "약 50분", "hours": "-", "note": "가격 확인 필요", "source": "", "checked": ""}, {"time": "13:00", "place": "호텔 → 미나미모리마치역", "activity": "맡긴 짐 찾기", "transport": "도보", "distance": "-", "duration": "약 10분", "hours": "-", "note": "", "source": "", "checked": ""}, {"time": "13:15", "place": "미나미모리마치역 → KIX", "activity": "사카이스지선 → 텐가차야에서 난바 공항급행으로 환승", "transport": "지하철 + 난바선", "distance": "약 48km", "duration": "약 70분", "hours": "-", "note": "출발 2시간 전 공항 도착 목표", "source": "", "checked": ""}, {"time": "14:30", "place": "간사이국제공항", "activity": "체크인, 면세 쇼핑", "transport": "-", "distance": "-", "duration": "-", "hours": "-", "note": "", "source": "", "checked": ""}, {"time": "17:00", "place": "간사이국제공항 출발", "activity": "서울행", "transport": "항공", "distance": "-", "duration": "-", "hours": "-", "note": "", "source": "", "checked": ""}]}], "expenses": [{"category": "항공", "name": "왕복 항공권(이미 예약)", "unitPrice": 0, "qty": 2, "note": "이미 결제했다면 실제 금액을 단가에 입력(1인 엔화 환산)", "source": "", "checked": ""}, {"category": "숙박비", "name": "프리미어 호텔 캐빈 프레지던트 오사카 2박(트윈 1실)", "unitPrice": 25000, "qty": 2, "note": "확인 필요: 1박 객실 요금 추정치. 예약 금액으로 바꾸세요", "source": "오사카관광국 osaka-info.jp/ko/spot/premier-hotel-cabin-osaka/", "checked": "2026-12-14"}, {"category": "숙박비", "name": "호텔 조식 뷔페(선택)", "unitPrice": 2500, "qty": 4, "note": "확인 필요: 숙박에 포함인지, 가격", "source": "오사카관광국 osaka-info.jp/ko/spot/premier-hotel-cabin-osaka/", "checked": "2026-12-14"}, {"category": "교통비", "name": "KIX → 미나미모리마치(난카이+사카이스지선)", "unitPrice": 1210, "qty": 2, "note": "경로 검색 운임 기준", "source": "에키탄 ekitan.com 관서공항↔텐마바시 경로검색", "checked": "2026-12-14"}, {"category": "교통비", "name": "미나미모리마치 → KIX(귀국)", "unitPrice": 1210, "qty": 2, "note": "경로 검색 운임 기준", "source": "에키탄 ekitan.com 관서공항↔텐마바시 경로검색", "checked": "2026-12-14"}, {"category": "교통비", "name": "시내 지하철(1회 약 240엔 × 1인 8회)", "unitPrice": 240, "qty": 16, "note": "확인 필요: 1일권(엔조이 에코카드 등)이 더 쌀 수 있음", "source": "", "checked": ""}, {"category": "식비", "name": "하루코마 스시(스시 ①)", "unitPrice": 3000, "qty": 2, "note": "확인 필요: 리뷰 기준 추정", "source": "co-trip.jp/spot/48670 (春駒本店)", "checked": "2026-12-14"}, {"category": "식비", "name": "마쓰사카규 야키니쿠 M(야키니쿠)", "unitPrice": 10000, "qty": 2, "note": "평균 예산 1인 10,000엔", "source": "구루나비 gurunavi.com/en/c259101/rst (M 法善寺横丁店)", "checked": "2026-12-14"}, {"category": "식비", "name": "가메스시 총본점 점심(스시 ②)", "unitPrice": 3000, "qty": 2, "note": "점심 2,000 / 저녁 4,000엔 평균", "source": "구루나비 gurunavi.com/en/kbhr400 (亀すし 総本店)", "checked": "2026-12-14"}, {"category": "식비", "name": "도톤보리 가무쿠라 라멘", "unitPrice": 1100, "qty": 2, "note": "확인 필요: 메뉴 가격", "source": "", "checked": ""}, {"category": "식비", "name": "카페(3회 × 2명)", "unitPrice": 1500, "qty": 6, "note": "확인 필요: 카페별 가격", "source": "", "checked": ""}, {"category": "식비", "name": "DAY 3 점심(덴진바시스지)", "unitPrice": 1500, "qty": 2, "note": "확인 필요", "source": "", "checked": ""}, {"category": "식비", "name": "간식·편의점·음료", "unitPrice": 1500, "qty": 6, "note": "1인 1일 1,500엔 가정", "source": "", "checked": ""}, {"category": "관광비", "name": "미도스지·우메키타·나카노시마 일루미네이션", "unitPrice": 0, "qty": 2, "note": "무료", "source": "todolist-japan.com/en/osaka-winter-illuminations/", "checked": "2026-12-14"}, {"category": "관광비", "name": "오사카 텐만구", "unitPrice": 0, "qty": 2, "note": "참배 무료(오마모리 등은 별도)", "source": "", "checked": ""}, {"category": "쇼핑", "name": "GU·유니클로·DANTON 등 쇼핑", "unitPrice": 30000, "qty": 2, "note": "1인 쇼핑 예산 가정 — 원하는 금액으로 바꾸세요", "source": "", "checked": ""}, {"category": "쇼핑", "name": "기념품·드럭스토어", "unitPrice": 8000, "qty": 2, "note": "1인 가정", "source": "", "checked": ""}, {"category": "기타", "name": "eSIM/데이터 로밍", "unitPrice": 1500, "qty": 2, "note": "확인 필요: 상품별 가격", "source": "", "checked": ""}, {"category": "기타", "name": "여행자 보험", "unitPrice": 1500, "qty": 2, "note": "확인 필요: 상품별 가격", "source": "", "checked": ""}, {"category": "기타", "name": "예비비", "unitPrice": 5000, "qty": 2, "note": "1인 가정", "source": "", "checked": ""}], "checklist": [{"category": "필수 서류", "item": "여권", "qty": "1", "note": "유효기간 확인(대부분 6개월 이상 권장)", "done": false}, {"category": "필수 서류", "item": "항공권 e-티켓 / 예약 확인서", "qty": "1", "note": "도착 KIX 10:00, 출발 17:00", "done": false}, {"category": "필수 서류", "item": "호텔 예약 확인서", "qty": "1", "note": "프리미어 호텔 캐빈 프레지던트 오사카", "done": false}, {"category": "필수 서류", "item": "Visit Japan Web 등록(입국·세관 QR)", "qty": "1", "note": "출국 전에 미리 등록", "done": false}, {"category": "필수 서류", "item": "여행자 보험 가입 내역", "qty": "1", "note": "", "done": false}, {"category": "필수 서류", "item": "야키니쿠 M 예약 확인", "qty": "1", "note": "12/26 저녁, 연말이라 미리 예약", "done": false}, {"category": "돈·결제", "item": "엔화 현금", "qty": "-", "note": "작은 식당·신사는 현금만 받는 곳이 있음", "done": false}, {"category": "돈·결제", "item": "해외결제 카드(트래블카드 등) 2장", "qty": "2", "note": "면세는 여권 지참 필요", "done": false}, {"category": "돈·결제", "item": "동전 지갑", "qty": "1", "note": "일본은 동전을 많이 씀", "done": false}, {"category": "돈·결제", "item": "IC 교통카드(ICOCA 등) 또는 모바일 결제", "qty": "1", "note": "지하철 탈 때 편리", "done": false}, {"category": "의류", "item": "따뜻한 외투(패딩·코트)", "qty": "1", "note": "12월 말 오사카 아침저녁은 쌀쌀함 — 날씨 확인 필요", "done": false}, {"category": "의류", "item": "니트·이너·히트텍", "qty": "3", "note": "", "done": false}, {"category": "의류", "item": "하의", "qty": "2", "note": "", "done": false}, {"category": "의류", "item": "잠옷 · 속옷 · 양말", "qty": "3", "note": "", "done": false}, {"category": "의류", "item": "편한 운동화", "qty": "1", "note": "쇼핑으로 많이 걸음", "done": false}, {"category": "의류", "item": "목도리 · 장갑", "qty": "1", "note": "일루미네이션 밤 산책용", "done": false}, {"category": "세면·위생", "item": "칫솔·치약", "qty": "1", "note": "일본 호텔은 칫솔을 안 두는 곳이 많아짐 — 확인 필요", "done": false}, {"category": "세면·위생", "item": "스킨케어 · 화장품", "qty": "1", "note": "", "done": false}, {"category": "세면·위생", "item": "핸드크림 · 립밤", "qty": "1", "note": "겨울 건조", "done": false}, {"category": "세면·위생", "item": "생리용품", "qty": "-", "note": "필요 시", "done": false}, {"category": "전자기기", "item": "휴대폰 · 충전기", "qty": "1", "note": "", "done": false}, {"category": "전자기기", "item": "돼지코 어댑터(110V, A타입)", "qty": "1", "note": "일본은 A타입 콘센트", "done": false}, {"category": "전자기기", "item": "보조배터리", "qty": "1", "note": "기내 반입만 가능(위탁 불가)", "done": false}, {"category": "전자기기", "item": "eSIM / 포켓와이파이 / 로밍", "qty": "1", "note": "", "done": false}, {"category": "상비약", "item": "소화제 · 진통제 · 감기약", "qty": "1", "note": "스시·야키니쿠·라멘 일정 대비", "done": false}, {"category": "상비약", "item": "밴드 · 파스", "qty": "1", "note": "많이 걷는 일정", "done": false}, {"category": "쇼핑 대비", "item": "접이식 장바구니 · 에코백", "qty": "2", "note": "일본은 비닐봉투가 유료", "done": false}, {"category": "쇼핑 대비", "item": "여분 캐리어 공간 / 접이식 보조가방", "qty": "1", "note": "GU·유니클로·DANTON 쇼핑", "done": false}, {"category": "쇼핑 대비", "item": "사고 싶은 목록(사이즈 메모)", "qty": "1", "note": "한국과 일본 사이즈 표기 차이 확인", "done": false}, {"category": "기타", "item": "핫팩", "qty": "4", "note": "밤 일루미네이션 산책용", "done": false}, {"category": "기타", "item": "작은 우산", "qty": "1", "note": "날씨 확인 필요", "done": false}, {"category": "기타", "item": "물티슈 · 휴지", "qty": "1", "note": "", "done": false}]}], "sample": {"id": "sample-osaka", "name": "오사카 2박 3일 (예시)", "destination": "일본 오사카", "startDate": "2026-12-26", "endDate": "2026-12-28", "people": 2, "budget": null, "transport": "항공(오사카 10:00 도착 / 17:00 출발), 현지는 지하철·전철·도보", "memo": "빡빡하지 않게: 쇼핑(GU·DANTON·유니클로) + 카페 + 맛집(스시 2, 도톤보리 라멘 1, 야키니쿠 1) + 연말 일루미네이션\n도착·출발 공항을 간사이국제공항(KIX)으로 가정함. 이타미(ITM)라면 공항 이동 구간을 바꿔야 함. 그랜드프런트 크리스마스 트리·나카노시마 '빛의 르네상스' 프로젝션 매핑은 12/25에 끝나서 일정에서 뺐음.", "currency": "JPY", "fxRate": 850, "days": [{"title": "도착 · 신사이바시 쇼핑 · 미도스지 일루미네이션 · 야키니쿠", "date": "2026-12-26", "events": [{"time": "10:00", "place": "간사이국제공항(KIX)", "activity": "도착 → 입국 심사, 짐 찾기, 유심/eSIM 개통", "transport": "-", "distance": "-", "duration": "약 60분", "hours": "-", "note": "도착 공항 확인 필요(KIX로 가정)", "source": "", "checked": ""}, {"time": "11:10", "place": "KIX → 미나미모리마치역", "activity": "난카이 공항급행 → 텐가차야역에서 사카이스지선으로 환승 → 미나미모리마치역", "transport": "난카이선 + 지하철 사카이스지선", "distance": "약 48km", "duration": "약 70분", "hours": "-", "note": "운임 약 1,210엔(경로 검색 기준), 시각은 당일 다시 확인", "source": "에키탄 ekitan.com 관서공항↔텐마바시 경로검색", "checked": "2026-12-14"}, {"time": "12:30", "place": "프리미어 호텔 캐빈 프레지던트 오사카", "activity": "짐 맡기기(체크인은 15:00부터)", "transport": "도보", "distance": "역 바로 위", "duration": "1분", "hours": "체크인 15:00 / 체크아웃 11:00", "note": "", "source": "오사카관광국 osaka-info.jp/ko/spot/premier-hotel-cabin-osaka/", "checked": "2026-12-14"}, {"time": "12:45", "place": "하루코마 본점(春駒本店) — 스시 ①", "activity": "덴진바시스지 상점가의 오래된 서서 먹는 듯한 대중 스시집. 참치·토로 추천. 줄이 길 수 있음", "transport": "도보", "distance": "약 600m", "duration": "약 8분", "hours": "11:00~21:30, 화요일 휴무, 12/31~1/4 휴무", "note": "가격 확인 필요(1인 약 3,000엔 추정)", "source": "co-trip.jp/spot/48670 (春駒本店)", "checked": "2026-12-14"}, {"time": "14:00", "place": "미나미모리마치역 → 나가호리바시역", "activity": "신사이바시스지로 이동(환승 없이 한 번에)", "transport": "지하철 사카이스지선", "distance": "약 3km", "duration": "약 8분 + 도보 5분", "hours": "-", "note": "", "source": "", "checked": ""}, {"time": "14:20", "place": "UNIQLO SHINSAIBASHI", "activity": "신사이바시스지 상점가 입구의 대형 유니클로(B1~4층)", "transport": "도보", "distance": "-", "duration": "쇼핑 약 60분", "hours": "운영 시간 확인 필요", "note": "연말 특별 영업 시간 확인 필요", "source": "WWD JAPAN wwdjapan.com/articles/1693302", "checked": "2026-12-14"}, {"time": "15:30", "place": "유니클로 신사이바시스지 상점가점 + GU 신사이바시점", "activity": "한 건물에 유니클로(B1~2층) + GU(3~4층). GU 집중 쇼핑", "transport": "도보", "distance": "약 600m", "duration": "도보 8분 + 쇼핑 60분", "hours": "운영 시간 확인 필요", "note": "", "source": "유니클로 공식 보도자료 uniqlo.com (2021-09-13)", "checked": "2026-12-14"}, {"time": "16:40", "place": "카페 — 단케(Danke) 신사이바시 또는 르 프리미에 카페", "activity": "쇼핑 후 휴식. 타베로그 킷사텐 백명점 2026 선정", "transport": "도보", "distance": "약 500m", "duration": "약 50분", "hours": "운영 시간 확인 필요", "note": "가격 확인 필요", "source": "타베로그 tabelog.com/en/matome/32625/", "checked": "2026-12-14"}, {"time": "17:40", "place": "미도스지 일루미네이션", "activity": "신사이바시 → 난바 구간 산책하며 일루미네이션 감상(무료)", "transport": "도보", "distance": "약 1km", "duration": "약 30분", "hours": "11/3~12/31, 약 17:00~01:00", "note": "", "source": "todolist-japan.com/en/osaka-winter-illuminations/", "checked": "2026-12-14"}, {"time": "18:30", "place": "마쓰사카규 야키니쿠 M 호젠지요코초점 — 야키니쿠", "activity": "마쓰사카 소고기 야키니쿠. 영어 메뉴 있음. 예약 권장", "transport": "도보", "distance": "약 400m", "duration": "약 90분", "hours": "디너 17:00~23:00 (L.O. 22:30)", "note": "평균 1인 약 10,000엔. 연말이라 미리 예약 추천", "source": "구루나비 gurunavi.com/en/c259101/rst (M 法善寺横丁店)", "checked": "2026-12-14"}, {"time": "20:15", "place": "도톤보리 · 호젠지요코초", "activity": "글리코 간판 야경, 돈키호테 구경(가볍게)", "transport": "도보", "distance": "약 300m", "duration": "약 45분", "hours": "-", "note": "", "source": "", "checked": ""}, {"time": "21:15", "place": "닛폰바시역 → 미나미모리마치역", "activity": "호텔로 복귀 후 체크인", "transport": "지하철 사카이스지선", "distance": "약 4km", "duration": "약 15분", "hours": "-", "note": "", "source": "", "checked": ""}]}, {"title": "우메다 쇼핑(DANTON) · 나카자키초 카페 · 일루미네이션 · 도톤보리 라멘", "date": "2026-12-27", "events": [{"time": "08:30", "place": "호텔 조식 뷔페", "activity": "호텔 자랑인 조식 뷔페(라쿠텐트래블·자란넷 수상)", "transport": "-", "distance": "-", "duration": "약 60분", "hours": "-", "note": "조식 포함 여부·가격 확인 필요", "source": "오사카관광국 osaka-info.jp/ko/spot/premier-hotel-cabin-osaka/", "checked": "2026-12-14"}, {"time": "10:30", "place": "미나미모리마치역 → 히가시우메다역", "activity": "우메다로 이동", "transport": "지하철 다니마치선", "distance": "약 1.5km", "duration": "약 2분 + 도보 10분", "hours": "-", "note": "", "source": "라쿠텐트래블 travel.rakuten.com (호텔 소개 페이지)", "checked": "2026-12-14"}, {"time": "10:50", "place": "비숍(Bshop) 그랜드프런트 오사카 남관", "activity": "DANTON 취급 매장. 그랜드프런트·루쿠아 함께 구경", "transport": "도보", "distance": "-", "duration": "쇼핑 약 70분", "hours": "운영 시간 확인 필요", "note": "DANTON 재고·취급 여부 확인 필요. 대안: 로프트맨 COOP 우메다(차야마치), 비숍 난바파크스", "source": "fashion-press.net/brands/4208 (DANTON 취급점)", "checked": "2026-12-14"}, {"time": "12:00", "place": "GU 우메다점 / 루쿠아", "activity": "전날 못 산 GU 아이템 보충", "transport": "도보", "distance": "약 300m", "duration": "약 40분", "hours": "운영 시간 확인 필요", "note": "", "source": "", "checked": ""}, {"time": "13:00", "place": "가메스시 총본점(亀すし 総本店) — 스시 ②", "activity": "히가시우메다의 가성비 좋은 노포 스시집. 영어 메뉴 있음", "transport": "도보", "distance": "약 700m", "duration": "약 70분", "hours": "토 11:30~22:30 / 일·공휴일 11:30~21:30", "note": "예약 불가. 점심 1인 약 2,000~4,000엔", "source": "구루나비 gurunavi.com/en/kbhr400 (亀すし 総本店)", "checked": "2026-12-14"}, {"time": "14:30", "place": "나카자키초 카페 거리", "activity": "오래된 민가를 고친 골목 카페·잡화점 산책. 카페 다이요노토(크림소다) 또는 타비노네(도넛·사이폰 커피)", "transport": "도보", "distance": "약 1km", "duration": "약 90분", "hours": "타비노네 10:00~19:00 화요일 휴무 / 다이요노토는 운영 시간 확인 필요", "note": "", "source": "enjoy-osaka-kyoto-kobe.com/ko/article/nakazaki-cho_cafe/", "checked": "2026-12-14"}, {"time": "16:15", "place": "나카자키초역 → 미나미모리마치역", "activity": "호텔에서 쇼핑백 두고 잠깐 휴식", "transport": "지하철 다니마치선", "distance": "약 2km", "duration": "약 5분", "hours": "-", "note": "", "source": "", "checked": ""}, {"time": "17:30", "place": "UMEKITA 샴페인 골드 일루미네이션", "activity": "그랜드프런트·우메키타 공원 일대 샴페인골드 조명(무료)", "transport": "지하철 다니마치선 + 도보", "distance": "약 2km", "duration": "이동 15분 + 감상 40분", "hours": "17:00~24:00, ~2027-02-28", "note": "크리스마스 트리 쇼는 12/25 종료", "source": "vegcale.com (GRAND WISH CHRISTMAS 2026 / UMEKITA WINTER)", "checked": "2026-12-14"}, {"time": "18:40", "place": "우메다역 → 난바역", "activity": "도톤보리로 이동", "transport": "지하철 미도스지선", "distance": "약 4km", "duration": "약 8분", "hours": "-", "note": "", "source": "", "checked": ""}, {"time": "19:00", "place": "도톤보리 가무쿠라 본점 — 도톤보리 라멘", "activity": "배추가 듬뿍 들어간 담백한 간장 라멘 '오이시이 라멘'", "transport": "도보", "distance": "약 500m", "duration": "약 50분", "hours": "평일 ~23시, 토·일·공휴일 ~05시", "note": "운영 시간 확인 필요. 대안: 긴류 라멘(24시간)", "source": "타베로그 tabelog.com/matome/7478/", "checked": "2026-12-14"}, {"time": "20:00", "place": "도톤보리 야경 · 미도스지 일루미네이션", "activity": "강변 산책, 사진 찍기", "transport": "도보", "distance": "-", "duration": "약 50분", "hours": "일루미네이션 ~01:00", "note": "", "source": "", "checked": ""}, {"time": "21:00", "place": "닛폰바시역 → 미나미모리마치역", "activity": "호텔 복귀", "transport": "지하철 사카이스지선", "distance": "약 4km", "duration": "약 15분", "hours": "-", "note": "", "source": "", "checked": ""}]}, {"title": "호텔 주변 여유롭게 · 귀국", "date": "2026-12-28", "events": [{"time": "08:30", "place": "호텔 조식 또는 덴진바시 카페", "activity": "느긋하게 아침", "transport": "-", "distance": "-", "duration": "약 60분", "hours": "-", "note": "", "source": "", "checked": ""}, {"time": "09:45", "place": "오사카 텐만구", "activity": "연말 분위기의 신사 산책, 새해 소원", "transport": "도보", "distance": "약 200m", "duration": "약 30분", "hours": "운영 시간 확인 필요", "note": "", "source": "라쿠텐트래블 travel.rakuten.com (호텔 소개 페이지)", "checked": "2026-12-14"}, {"time": "10:30", "place": "호텔 체크아웃", "activity": "짐은 프런트에 맡기기", "transport": "도보", "distance": "-", "duration": "약 15분", "hours": "체크아웃 11:00", "note": "짐 보관 가능 여부 확인 필요", "source": "오사카관광국 osaka-info.jp/ko/spot/premier-hotel-cabin-osaka/", "checked": "2026-12-14"}, {"time": "10:45", "place": "덴진바시스지 상점가", "activity": "일본에서 가장 긴 상점가. 기념품·간식·드럭스토어 쇼핑", "transport": "도보", "distance": "-", "duration": "약 75분", "hours": "-", "note": "", "source": "", "checked": ""}, {"time": "12:00", "place": "덴진바시스지 점심", "activity": "가벼운 점심(우동·오코노미야키 등 자유)", "transport": "도보", "distance": "-", "duration": "약 50분", "hours": "-", "note": "가격 확인 필요", "source": "", "checked": ""}, {"time": "13:00", "place": "호텔 → 미나미모리마치역", "activity": "맡긴 짐 찾기", "transport": "도보", "distance": "-", "duration": "약 10분", "hours": "-", "note": "", "source": "", "checked": ""}, {"time": "13:15", "place": "미나미모리마치역 → KIX", "activity": "사카이스지선 → 텐가차야에서 난바 공항급행으로 환승", "transport": "지하철 + 난바선", "distance": "약 48km", "duration": "약 70분", "hours": "-", "note": "출발 2시간 전 공항 도착 목표", "source": "", "checked": ""}, {"time": "14:30", "place": "간사이국제공항", "activity": "체크인, 면세 쇼핑", "transport": "-", "distance": "-", "duration": "-", "hours": "-", "note": "", "source": "", "checked": ""}, {"time": "17:00", "place": "간사이국제공항 출발", "activity": "서울행", "transport": "항공", "distance": "-", "duration": "-", "hours": "-", "note": "", "source": "", "checked": ""}]}], "expenses": [{"category": "항공", "name": "왕복 항공권(이미 예약)", "unitPrice": 0, "qty": 2, "note": "이미 결제했다면 실제 금액을 단가에 입력(1인 엔화 환산)", "source": "", "checked": ""}, {"category": "숙박비", "name": "프리미어 호텔 캐빈 프레지던트 오사카 2박(트윈 1실)", "unitPrice": 25000, "qty": 2, "note": "확인 필요: 1박 객실 요금 추정치. 예약 금액으로 바꾸세요", "source": "오사카관광국 osaka-info.jp/ko/spot/premier-hotel-cabin-osaka/", "checked": "2026-12-14"}, {"category": "숙박비", "name": "호텔 조식 뷔페(선택)", "unitPrice": 2500, "qty": 4, "note": "확인 필요: 숙박에 포함인지, 가격", "source": "오사카관광국 osaka-info.jp/ko/spot/premier-hotel-cabin-osaka/", "checked": "2026-12-14"}, {"category": "교통비", "name": "KIX → 미나미모리마치(난카이+사카이스지선)", "unitPrice": 1210, "qty": 2, "note": "경로 검색 운임 기준", "source": "에키탄 ekitan.com 관서공항↔텐마바시 경로검색", "checked": "2026-12-14"}, {"category": "교통비", "name": "미나미모리마치 → KIX(귀국)", "unitPrice": 1210, "qty": 2, "note": "경로 검색 운임 기준", "source": "에키탄 ekitan.com 관서공항↔텐마바시 경로검색", "checked": "2026-12-14"}, {"category": "교통비", "name": "시내 지하철(1회 약 240엔 × 1인 8회)", "unitPrice": 240, "qty": 16, "note": "확인 필요: 1일권(엔조이 에코카드 등)이 더 쌀 수 있음", "source": "", "checked": ""}, {"category": "식비", "name": "하루코마 스시(스시 ①)", "unitPrice": 3000, "qty": 2, "note": "확인 필요: 리뷰 기준 추정", "source": "co-trip.jp/spot/48670 (春駒本店)", "checked": "2026-12-14"}, {"category": "식비", "name": "마쓰사카규 야키니쿠 M(야키니쿠)", "unitPrice": 10000, "qty": 2, "note": "평균 예산 1인 10,000엔", "source": "구루나비 gurunavi.com/en/c259101/rst (M 法善寺横丁店)", "checked": "2026-12-14"}, {"category": "식비", "name": "가메스시 총본점 점심(스시 ②)", "unitPrice": 3000, "qty": 2, "note": "점심 2,000 / 저녁 4,000엔 평균", "source": "구루나비 gurunavi.com/en/kbhr400 (亀すし 総本店)", "checked": "2026-12-14"}, {"category": "식비", "name": "도톤보리 가무쿠라 라멘", "unitPrice": 1100, "qty": 2, "note": "확인 필요: 메뉴 가격", "source": "", "checked": ""}, {"category": "식비", "name": "카페(3회 × 2명)", "unitPrice": 1500, "qty": 6, "note": "확인 필요: 카페별 가격", "source": "", "checked": ""}, {"category": "식비", "name": "DAY 3 점심(덴진바시스지)", "unitPrice": 1500, "qty": 2, "note": "확인 필요", "source": "", "checked": ""}, {"category": "식비", "name": "간식·편의점·음료", "unitPrice": 1500, "qty": 6, "note": "1인 1일 1,500엔 가정", "source": "", "checked": ""}, {"category": "관광비", "name": "미도스지·우메키타·나카노시마 일루미네이션", "unitPrice": 0, "qty": 2, "note": "무료", "source": "todolist-japan.com/en/osaka-winter-illuminations/", "checked": "2026-12-14"}, {"category": "관광비", "name": "오사카 텐만구", "unitPrice": 0, "qty": 2, "note": "참배 무료(오마모리 등은 별도)", "source": "", "checked": ""}, {"category": "쇼핑", "name": "GU·유니클로·DANTON 등 쇼핑", "unitPrice": 30000, "qty": 2, "note": "1인 쇼핑 예산 가정 — 원하는 금액으로 바꾸세요", "source": "", "checked": ""}, {"category": "쇼핑", "name": "기념품·드럭스토어", "unitPrice": 8000, "qty": 2, "note": "1인 가정", "source": "", "checked": ""}, {"category": "기타", "name": "eSIM/데이터 로밍", "unitPrice": 1500, "qty": 2, "note": "확인 필요: 상품별 가격", "source": "", "checked": ""}, {"category": "기타", "name": "여행자 보험", "unitPrice": 1500, "qty": 2, "note": "확인 필요: 상품별 가격", "source": "", "checked": ""}, {"category": "기타", "name": "예비비", "unitPrice": 5000, "qty": 2, "note": "1인 가정", "source": "", "checked": ""}], "checklist": [{"category": "필수 서류", "item": "여권", "qty": "1", "note": "유효기간 확인(대부분 6개월 이상 권장)", "done": false}, {"category": "필수 서류", "item": "항공권 e-티켓 / 예약 확인서", "qty": "1", "note": "도착 KIX 10:00, 출발 17:00", "done": false}, {"category": "필수 서류", "item": "호텔 예약 확인서", "qty": "1", "note": "프리미어 호텔 캐빈 프레지던트 오사카", "done": false}, {"category": "필수 서류", "item": "Visit Japan Web 등록(입국·세관 QR)", "qty": "1", "note": "출국 전에 미리 등록", "done": false}, {"category": "필수 서류", "item": "여행자 보험 가입 내역", "qty": "1", "note": "", "done": false}, {"category": "필수 서류", "item": "야키니쿠 M 예약 확인", "qty": "1", "note": "12/26 저녁, 연말이라 미리 예약", "done": false}, {"category": "돈·결제", "item": "엔화 현금", "qty": "-", "note": "작은 식당·신사는 현금만 받는 곳이 있음", "done": false}, {"category": "돈·결제", "item": "해외결제 카드(트래블카드 등) 2장", "qty": "2", "note": "면세는 여권 지참 필요", "done": false}, {"category": "돈·결제", "item": "동전 지갑", "qty": "1", "note": "일본은 동전을 많이 씀", "done": false}, {"category": "돈·결제", "item": "IC 교통카드(ICOCA 등) 또는 모바일 결제", "qty": "1", "note": "지하철 탈 때 편리", "done": false}, {"category": "의류", "item": "따뜻한 외투(패딩·코트)", "qty": "1", "note": "12월 말 오사카 아침저녁은 쌀쌀함 — 날씨 확인 필요", "done": false}, {"category": "의류", "item": "니트·이너·히트텍", "qty": "3", "note": "", "done": false}, {"category": "의류", "item": "하의", "qty": "2", "note": "", "done": false}, {"category": "의류", "item": "잠옷 · 속옷 · 양말", "qty": "3", "note": "", "done": false}, {"category": "의류", "item": "편한 운동화", "qty": "1", "note": "쇼핑으로 많이 걸음", "done": false}, {"category": "의류", "item": "목도리 · 장갑", "qty": "1", "note": "일루미네이션 밤 산책용", "done": false}, {"category": "세면·위생", "item": "칫솔·치약", "qty": "1", "note": "일본 호텔은 칫솔을 안 두는 곳이 많아짐 — 확인 필요", "done": false}, {"category": "세면·위생", "item": "스킨케어 · 화장품", "qty": "1", "note": "", "done": false}, {"category": "세면·위생", "item": "핸드크림 · 립밤", "qty": "1", "note": "겨울 건조", "done": false}, {"category": "세면·위생", "item": "생리용품", "qty": "-", "note": "필요 시", "done": false}, {"category": "전자기기", "item": "휴대폰 · 충전기", "qty": "1", "note": "", "done": false}, {"category": "전자기기", "item": "돼지코 어댑터(110V, A타입)", "qty": "1", "note": "일본은 A타입 콘센트", "done": false}, {"category": "전자기기", "item": "보조배터리", "qty": "1", "note": "기내 반입만 가능(위탁 불가)", "done": false}, {"category": "전자기기", "item": "eSIM / 포켓와이파이 / 로밍", "qty": "1", "note": "", "done": false}, {"category": "상비약", "item": "소화제 · 진통제 · 감기약", "qty": "1", "note": "스시·야키니쿠·라멘 일정 대비", "done": false}, {"category": "상비약", "item": "밴드 · 파스", "qty": "1", "note": "많이 걷는 일정", "done": false}, {"category": "쇼핑 대비", "item": "접이식 장바구니 · 에코백", "qty": "2", "note": "일본은 비닐봉투가 유료", "done": false}, {"category": "쇼핑 대비", "item": "여분 캐리어 공간 / 접이식 보조가방", "qty": "1", "note": "GU·유니클로·DANTON 쇼핑", "done": false}, {"category": "쇼핑 대비", "item": "사고 싶은 목록(사이즈 메모)", "qty": "1", "note": "한국과 일본 사이즈 표기 차이 확인", "done": false}, {"category": "기타", "item": "핫팩", "qty": "4", "note": "밤 일루미네이션 산책용", "done": false}, {"category": "기타", "item": "작은 우산", "qty": "1", "note": "날씨 확인 필요", "done": false}, {"category": "기타", "item": "물티슈 · 휴지", "qty": "1", "note": "", "done": false}]}, "savedAt": 0}</script>
+<script data-app>
+{
+  const TEMPLATE = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+  const CATS = ["항공", "숙박비", "교통비", "식비", "관광비", "쇼핑", "기타"];
+  const UNC = "확인 필요";
+  const LS = "travel-planner:v1", LS_VIEW = "travel-planner:view";
+  const DEFAULT_CHECK = [["필수 서류","여권 / 신분증"],["필수 서류","항공권·숙소 예약 확인서"],["필수 서류","여행자 보험"],["돈·결제","현지 통화 현금"],["돈·결제","해외결제 카드"],["의류","날씨에 맞는 겉옷"],["의류","상의·하의"],["의류","잠옷·속옷·양말"],["의류","편한 신발"],["세면·위생","칫솔·치약"],["세면·위생","스킨케어·화장품"],["전자기기","휴대폰·충전기"],["전자기기","보조배터리(기내 반입)"],["전자기기","전압 어댑터"],["전자기기","eSIM / 로밍"],["상비약","소화제·진통제·감기약"],["기타","접이식 장바구니"]];
+
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+  const fmt = (n) => Math.round(n).toLocaleString("ko-KR");
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const uid = () => Math.random().toString(36).slice(2, 10);
+  const unc = (...v) => v.some((x) => String(x || "").includes(UNC));
+  const WK = ["일","월","화","수","목","금","토"];
+  const parseD = (iso) => { const [y, m, d] = String(iso).split("-").map(Number); return new Date(y, m - 1, d); };
+  const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const dl = (iso) => { if (!iso) return ""; const d = parseD(iso); return `${d.getMonth() + 1}/${d.getDate()}(${WK[d.getDay()]})`; };
+  const link = (s) => esc(s).replace(/((?:https?:\/\/)?[a-z0-9-]+(?:\.[a-z0-9-]+)+\/[^\s()]*)/gi, (m) => `<a href="${m.startsWith("http") ? m : "https://" + m}" target="_blank" rel="noopener">${m}</a>`);
+  const between = (a, b) => { const out = []; if (!a || !b) return out; const d = parseD(a), e = parseD(b); while (d <= e && out.length < 60) { out.push(ymd(d)); d.setDate(d.getDate() + 1); } return out; };
+
+  // ---------- 데이터 ----------
+  let embedded;
+  try { embedded = JSON.parse($("#trip-data").textContent); } catch (e) { embedded = { trips: [] }; }
+  const SAMPLE = clone((embedded.sample) || embedded.trips.find((t) => t.id === "sample-osaka") || null);
+  let state = embedded;
+  try { const local = JSON.parse(localStorage.getItem(LS) || "null"); if (local && (local.savedAt || 0) > (state.savedAt || 0)) state = local; } catch (e) {}
+  let view = { tripId: null, tab: "overview", day: 0 };
+  try { Object.assign(view, JSON.parse(sessionStorage.getItem(LS_VIEW) || "{}")); } catch (e) {}
+  const trip = () => state.trips.find((t) => t.id === view.tripId);
+
+  // ---------- 저장: 페이지 자체에 저장(공유), 안 되면 이 기기에 ----------
+  let art = null, readOnly = false, timer = null, pending = false;
+  const setStatus = (s) => { $("#status").textContent = s; };
+  if (window.claude && typeof window.claude.use === "function") {
+    window.claude.use("artifact").then((a) => { art = a; setStatus(a ? "" : "이 기기에 저장"); if (pending) schedule(); }).catch(() => setStatus("이 기기에 저장"));
+  } else setStatus("이 기기에 저장");
+
+  function save() {
+    state.savedAt = Date.now();
+    try { localStorage.setItem(LS, JSON.stringify(state)); } catch (e) {}
+    pending = true; schedule();
+  }
+  function schedule() {
+    if (!art || readOnly) return;
+    clearTimeout(timer); setStatus("저장 대기…");
+    timer = setTimeout(publish, 2500);
+  }
+  function buildHtml() {
+    const doc = new DOMParser().parseFromString(TEMPLATE, "text/html");
+    doc.querySelectorAll("script:not([data-app])").forEach((s) => s.remove());
+    doc.documentElement.removeAttribute("data-theme");
+    doc.getElementById("trip-data").textContent = JSON.stringify({ ...state, sample: SAMPLE }).replace(/</g, "\\u003c");
+    return "<!DOCTYPE html>\n" + doc.documentElement.outerHTML;
+  }
+  async function publish() {
+    if (dlg.open) { timer = setTimeout(publish, 1500); return; }
+    try {
+      setStatus("저장 중…");
+      try { sessionStorage.setItem(LS_VIEW, JSON.stringify(view)); } catch (e) {}
+      await art.publish(buildHtml());
+      pending = false; setStatus("저장됨");
+    } catch (e) {
+      const code = String(e && (e.code || e.message) || e);
+      if (/not_granted|not_writer/.test(code)) { readOnly = true; setStatus("보기 전용 · 이 기기에 저장"); }
+      else if (/conflict/.test(code)) setStatus("다른 곳의 변경을 불러오는 중");
+      else setStatus("저장 실패 · 이 기기에 저장됨");
+    }
+  }
+  const persistView = () => { try { sessionStorage.setItem(LS_VIEW, JSON.stringify(view)); } catch (e) {} };
+
+  // ---------- 계산 ----------
+  function totals(t) {
+    const lines = t.expenses.map((x) => ({ ...x, amount: num(x.unitPrice) * num(x.qty) }));
+    const local = lines.reduce((s, x) => s + x.amount, 0);
+    const rate = num(t.fxRate) / 100;
+    const by = {}; CATS.forEach((c) => (by[c] = 0)); lines.forEach((x) => (by[x.category] = (by[x.category] || 0) + x.amount));
+    const p = Math.max(1, num(t.people));
+    const budget = t.budget === null || t.budget === "" || t.budget === undefined ? null : num(t.budget);
+    return { lines, local, krw: local * rate, rate, by, ppl: local / p, ppk: local * rate / p, diff: budget === null ? null : budget - local * rate };
+  }
+  const uncCount = (t) => t.days.reduce((n, d) => n + d.events.filter((e) => unc(e.hours, e.note)).length, 0) + t.expenses.filter((x) => unc(x.note)).length;
+
+  // ---------- 화면 ----------
+  const app = $("#app");
+  function render() {
+    const t = trip();
+    if (!t) view.tripId = null;
+    $("#backBtn").hidden = !t; $("#tabs").hidden = !t;
+    $("#title").textContent = t ? t.name : "여행 플래너";
+    $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === view.tab));
+    persistView();
+    if (!t) return list();
+    ({ overview, schedule: sched, expenses, checklist })[view.tab](t);
+  }
+  const go = (patch) => { Object.assign(view, patch); render(); window.scrollTo(0, 0); };
+
+  function list() {
+    app.innerHTML = `<div class="row" style="margin-bottom:12px"><h2 style="margin:0;font-size:20px">내 여행</h2><span class="sp"></span><button class="btn" id="newTrip">+ 새 여행</button></div>
+      ${state.trips.length ? state.trips.map((t) => `<button class="trip" data-id="${esc(t.id)}"><strong>${esc(t.name)}</strong>
+        <span class="muted">${esc(t.destination)} · ${dl(t.startDate)} ~ ${dl(t.endDate)} · ${esc(t.people)}명 · 예상 ${fmt(totals(t).krw)}원</span></button>`).join("")
+        : `<p class="empty">아직 여행이 없어요. ‘새 여행’을 눌러 시작하세요.</p>`}`;
+    $("#newTrip").onclick = () => tripDlg();
+    $$(".trip", app).forEach((b) => (b.onclick = () => go({ tripId: b.dataset.id, tab: "overview", day: 0 })));
+  }
+
+  function overview(t) {
+    const T = totals(t), n = uncCount(t), done = t.checklist.filter((c) => c.done).length;
+    app.innerHTML = `<section class="hero"><div class="lab">예상 총경비 · ${esc(t.people)}명</div>
+        <div class="big">${fmt(T.krw)}원</div><div class="lab">${fmt(T.local)} ${esc(t.currency)}</div>
+        <div class="grid"><div><span class="lab">1인당</span><b>${fmt(T.ppk)}원</b></div>
+          <div><span class="lab">예산 대비</span><b class="${T.diff === null ? "" : T.diff >= 0 ? "ok" : "bad"}">${T.diff === null ? "미입력" : (T.diff >= 0 ? "+" : "") + fmt(T.diff)}</b></div>
+          <div><span class="lab">확인 필요</span><b>${n}개</b></div></div></section>
+      <div class="card"><div class="row"><h2>여행 정보</h2><span class="sp"></span><button class="btn s ghost" id="editTrip">수정</button></div>
+        <dl class="kv"><dt>여행지</dt><dd>${esc(t.destination)}</dd><dt>기간</dt><dd>${dl(t.startDate)} ~ ${dl(t.endDate)} · ${t.days.length}일</dd>
+          <dt>인원</dt><dd>${esc(t.people)}명</dd><dt>예산</dt><dd>${t.budget ? fmt(t.budget) + "원" : "미입력"}</dd>
+          <dt>교통</dt><dd>${esc(t.transport)}</dd><dt>환율</dt><dd>100 ${esc(t.currency)} = ${fmt(t.fxRate)}원 <span class="warn">출발 전 ${UNC}</span></dd>
+          <dt>준비물</dt><dd>${done}/${t.checklist.length} 완료</dd><dt>메모</dt><dd>${esc(t.memo)}</dd></dl></div>
+      <div class="card"><h2 style="margin-bottom:6px">일자별 일정</h2>${t.days.map((d, i) => `<button class="daylink" data-day="${i}"><b>DAY ${i + 1}<br><span class="muted">${dl(d.date)}</span></b><span>${esc(d.title || "제목 없음")}<br><span class="muted">일정 ${d.events.length}개</span></span></button>`).join("")}</div>
+      <div class="row"><span class="sp"></span><button class="btn s danger" id="delTrip">이 여행 삭제</button></div>`;
+    $("#editTrip").onclick = () => tripDlg(t);
+    $("#delTrip").onclick = () => ask(`'${t.name}' 여행을 삭제할까요? 되돌릴 수 없어요.`, () => { state.trips = state.trips.filter((x) => x.id !== t.id); save(); go({ tripId: null }); });
+    $$("[data-day]", app).forEach((b) => (b.onclick = () => go({ tab: "schedule", day: +b.dataset.day })));
+  }
+
+  function sched(t) {
+    if (!t.days.length) { app.innerHTML = `<p class="empty">여행 날짜를 먼저 입력하세요.</p>`; return; }
+    view.day = Math.min(view.day, t.days.length - 1);
+    const d = t.days[view.day];
+    const evs = d.events.map((e, i) => ({ e, i })).sort((a, b) => String(a.e.time).localeCompare(String(b.e.time)));
+    const meta = (e) => [["이동", e.transport], ["거리", e.distance], ["소요", e.duration], ["운영", e.hours]].filter(([, v]) => v && v !== "-").map(([k, v]) => `<span>${k} ${esc(v)}</span>`).join("");
+    app.innerHTML = `<div class="chips">${t.days.map((x, i) => `<button class="chip ${i === view.day ? "on" : ""}" data-i="${i}">DAY ${i + 1} · ${dl(x.date)}</button>`).join("")}</div>
+      <div class="card"><div class="row"><h2>${esc(d.title || `DAY ${view.day + 1}`)}</h2><span class="sp"></span>
+        <button class="btn s ghost" id="dayTitle">제목</button><button class="btn s" id="addEv">+ 일정</button></div>
+        <ul class="tl">${evs.length ? evs.map(({ e, i }) => `<li class="ev"><div class="t">${esc(e.time)}</div><div>
+          <div class="p">${esc(e.place)}</div><div>${esc(e.activity)}</div><div class="m">${meta(e)}</div>
+          ${e.note ? `<div class="${unc(e.note, e.hours) ? "warn" : "muted"}">${esc(e.note)}</div>` : unc(e.hours) ? `<div class="warn">${UNC}</div>` : ""}
+          ${e.source ? `<div class="src">출처 ${link(e.source)}${e.checked ? ` · 확인 ${esc(e.checked)}` : ""}</div>` : ""}
+          <button class="btn s ghost ed" data-ed="${i}">수정</button></div></li>`).join("") : `<p class="empty">일정이 없어요. ‘+ 일정’을 눌러 추가하세요.</p>`}</ul></div>`;
+    $$(".chip", app).forEach((b) => (b.onclick = () => { view.day = +b.dataset.i; render(); }));
+    $("#addEv").onclick = () => evDlg(d);
+    $("#dayTitle").onclick = () => textDlg("이 날의 제목", d.title || "", (v) => { d.title = v; save(); render(); });
+    $$("[data-ed]", app).forEach((b) => (b.onclick = () => evDlg(d, +b.dataset.ed)));
+  }
+
+  function expenses(t) {
+    const T = totals(t), cur = esc(t.currency);
+    const cats = [...CATS, ...Object.keys(T.by).filter((c) => !CATS.includes(c))];
+    const max = Math.max(1, ...cats.map((c) => T.by[c] || 0));
+    app.innerHTML = `<div class="card"><div class="row"><h2>예상 경비</h2><span class="sp"></span><button class="btn s" id="addEx">+ 항목</button></div>
+        <div class="fx">환율 100 ${cur} = <input id="fx" type="number" inputmode="decimal" value="${esc(t.fxRate)}"> 원</div>
+        <div class="tot"><div><span>총합계 (${esc(t.people)}명)</span><b id="tKrw">${fmt(T.krw)}원</b></div>
+          <div class="muted"><span></span><span id="tLoc">${fmt(T.local)} ${cur}</span></div>
+          <div><span>1인당</span><b id="tPp">${fmt(T.ppk)}원</b></div>
+          <div><span>예산 대비 차액</span><b id="tDiff">${T.diff === null ? "예산 미입력" : (T.diff >= 0 ? "+" : "") + fmt(T.diff) + "원"}</b></div></div>
+        <p class="muted" style="margin:8px 0 0">단가나 수량을 고치면 금액과 합계가 바로 다시 계산돼요.</p></div>
+      <div class="card">${T.lines.map((x, i) => `<div class="ex">
+          <div class="row"><div style="flex:1"><span class="cat">${esc(x.category)}</span><span class="nm">${esc(x.name)}</span></div><button class="btn s ghost" data-ed="${i}">수정</button></div>
+          ${x.note ? `<div class="${unc(x.note) ? "warn" : "muted"}">${esc(x.note)}</div>` : ""}
+          ${x.source ? `<div class="src">${link(x.source)}${x.checked ? ` · 확인 ${esc(x.checked)}` : ""}</div>` : ""}
+          <div class="calc"><input type="number" inputmode="decimal" aria-label="단가" data-i="${i}" data-k="unitPrice" value="${esc(x.unitPrice)}"><span>×</span>
+            <input type="number" inputmode="decimal" aria-label="수량" data-i="${i}" data-k="qty" value="${esc(x.qty)}"><span>=</span>
+            <div class="amt" id="a${i}">${fmt(x.amount)} ${cur}<small>${fmt(x.amount * T.rate)}원</small></div></div></div>`).join("")}</div>
+      <div class="card bars"><h2 style="margin-bottom:6px">분류별 소계</h2>${cats.map((c) => `<div class="r"><span>${esc(c)}</span><div class="b"><i style="width:${((T.by[c] || 0) / max * 100).toFixed(1)}%"></i></div><span>${fmt((T.by[c] || 0) * T.rate)}원</span></div>`).join("")}</div>`;
+    $("#addEx").onclick = () => exDlg(t);
+    $("#fx").onchange = (e) => { t.fxRate = num(e.target.value); save(); render(); };
+    $$(".calc input", app).forEach((inp) => {
+      inp.oninput = () => {
+        t.expenses[+inp.dataset.i][inp.dataset.k] = num(inp.value);
+        const N = totals(t), x = N.lines[+inp.dataset.i];
+        $("#a" + inp.dataset.i).innerHTML = `${fmt(x.amount)} ${cur}<small>${fmt(x.amount * N.rate)}원</small>`;
+        $("#tKrw").textContent = fmt(N.krw) + "원"; $("#tLoc").textContent = `${fmt(N.local)} ${t.currency}`; $("#tPp").textContent = fmt(N.ppk) + "원";
+        $("#tDiff").textContent = N.diff === null ? "예산 미입력" : (N.diff >= 0 ? "+" : "") + fmt(N.diff) + "원";
+      };
+      inp.onchange = () => save();
+    });
+    $$("[data-ed]", app).forEach((b) => (b.onclick = () => exDlg(t, +b.dataset.ed)));
+  }
+
+  function checklist(t) {
+    const g = {}; t.checklist.forEach((c, i) => (g[c.category] = g[c.category] || []).push({ ...c, i }));
+    const done = t.checklist.filter((c) => c.done).length, pct = t.checklist.length ? Math.round(done / t.checklist.length * 100) : 0;
+    app.innerHTML = `<div class="card"><div class="row"><h2>준비물</h2><span class="sp"></span><button class="btn s" id="addIt">+ 준비물</button></div>
+        <div class="prog"><i style="width:${pct}%"></i></div><div class="muted">${done}/${t.checklist.length} 완료 (${pct}%)</div></div>
+      ${Object.entries(g).map(([c, items]) => `<div class="card"><h3>${esc(c)}</h3>${items.map((x) => `<label class="chk ${x.done ? "done" : ""}">
+        <input type="checkbox" data-i="${x.i}" ${x.done ? "checked" : ""}><span class="tx"><span>${esc(x.item)}${x.qty && x.qty !== "-" && x.qty !== "1" ? ` × ${esc(x.qty)}` : ""}</span>
+        ${x.note ? `<div class="${unc(x.note) ? "warn" : "muted"}">${esc(x.note)}</div>` : ""}</span>
+        <button type="button" class="x" data-del="${x.i}" aria-label="${esc(x.item)} 삭제">✕</button></label>`).join("")}</div>`).join("")}`;
+    $("#addIt").onclick = () => chkDlg(t);
+    $$(".chk input", app).forEach((cb) => (cb.onchange = () => { t.checklist[+cb.dataset.i].done = cb.checked; save(); render(); }));
+    $$("[data-del]", app).forEach((b) => (b.onclick = (e) => { e.preventDefault(); const it = t.checklist[+b.dataset.del]; ask(`'${it.item}'을(를) 목록에서 뺄까요?`, () => { t.checklist.splice(+b.dataset.del, 1); save(); render(); }); }));
+  }
+
+  // ---------- 대화상자 (브라우저 confirm/prompt 대신) ----------
+  const dlg = $("#dlg"), form = $("#dlgForm");
+  let onOk = null;
+  function open(html, ok, del, okLabel = "저장") {
+    form.innerHTML = html + `<div class="acts">${del ? `<button type="button" class="btn danger" id="dDel">삭제</button>` : ""}<span class="sp"></span>
+      <button type="button" class="btn ghost" id="dCancel">취소</button><button type="submit" class="btn">${okLabel}</button></div>`;
+    onOk = ok;
+    $("#dCancel").onclick = () => dlg.close();
+    if (del) $("#dDel").onclick = () => { dlg.close(); ask("정말 삭제할까요?", del); };
+    dlg.showModal();
+  }
+  form.onsubmit = (e) => { e.preventDefault(); if (!form.reportValidity()) return; const data = Object.fromEntries(new FormData(form)); dlg.close(); if (onOk) onOk(data); };
+  function ask(msg, yes) { open(`<h2>확인</h2><p>${esc(msg)}</p>`, () => yes(), null, "확인"); }
+  function info(msg) { open(`<h2>알림</h2><p>${esc(msg)}</p>`, () => {}, null, "확인"); }
+  function textDlg(label, value, ok) { open(`<h2>${esc(label)}</h2><label>${esc(label)}<input name="v" value="${esc(value)}"></label>`, (d) => ok(d.v)); }
+  const f = (n, l, v = "", type = "text", extra = "") => `<label>${l}<input name="${n}" type="${type}" value="${esc(v)}" ${extra}></label>`;
+
+  function tripDlg(t) {
+    const v = t || { name: "", destination: "", startDate: "", endDate: "", people: 2, budget: "", transport: "", currency: "JPY", fxRate: 850, memo: "" };
+    open(`<h2>${t ? "여행 정보 수정" : "새 여행"}</h2>
+      ${f("name", "여행 이름", v.name, "text", "required placeholder='예: 부산 2박 3일'")}
+      ${f("destination", "여행지", v.destination, "text", "required")}
+      <div class="g2">${f("startDate", "출발일", v.startDate, "date", "required")}${f("endDate", "도착일", v.endDate, "date", "required")}</div>
+      <div class="g2">${f("people", "인원", v.people, "number", "min='1' required inputmode='numeric'")}${f("budget", "총예산(원)", v.budget ?? "", "number", "inputmode='numeric' placeholder='비워 두면 미입력'")}</div>
+      ${f("transport", "교통수단", v.transport, "text", "placeholder='항공 + 지하철 등'")}
+      <div class="g2">${f("currency", "현지 통화", v.currency)}${f("fxRate", "환율(100당 원)", v.fxRate, "number", "step='any' inputmode='decimal'")}</div>
+      <label>메모<textarea name="memo" rows="3">${esc(v.memo)}</textarea></label>
+      <p class="muted">날짜를 정하면 일자별 일정 칸이 자동으로 생겨요.</p>`, (d) => {
+        if (d.endDate < d.startDate) [d.startDate, d.endDate] = [d.endDate, d.startDate];
+        const base = t || { id: uid(), days: [], expenses: ["숙박비", "교통비", "식비", "관광비"].map((c) => ({ category: c, name: c, unitPrice: 0, qty: 1, note: `${UNC}: 금액 입력`, source: "", checked: "" })), checklist: DEFAULT_CHECK.map(([category, item]) => ({ category, item, qty: "1", note: "", done: false })) };
+        Object.assign(base, { name: d.name, destination: d.destination, startDate: d.startDate, endDate: d.endDate, people: num(d.people) || 1, budget: d.budget === "" ? null : num(d.budget), transport: d.transport, currency: d.currency || "KRW", fxRate: num(d.fxRate), memo: d.memo });
+        const dates = between(base.startDate, base.endDate), old = base.days;
+        base.days = dates.map((date, i) => old[i] ? { ...old[i], date } : { date, title: "", events: [] });
+        old.slice(dates.length).filter((x) => x.events.length).forEach((x) => { const last = base.days[base.days.length - 1]; if (last) last.events.push(...x.events); });
+        if (!t) { state.trips.push(base); view = { tripId: base.id, tab: "overview", day: 0 }; }
+        save(); render();
+      });
+  }
+  function evDlg(d, i) {
+    const e = i === undefined ? {} : d.events[i];
+    open(`<h2>${i === undefined ? "일정 추가" : "일정 수정"}</h2>
+      <div class="g2">${f("time", "시간", e.time, "time", "required")}${f("place", "장소", e.place, "text", "required")}</div>
+      <label>활동 내용<textarea name="activity" rows="2">${esc(e.activity)}</textarea></label>
+      <div class="g2">${f("transport", "이동 수단", e.transport)}${f("distance", "이동 거리", e.distance)}</div>
+      <div class="g2">${f("duration", "소요 시간", e.duration)}${f("hours", "운영 시간", e.hours, "text", `placeholder='모르면 ${UNC}'`)}</div>
+      ${f("note", "비고", e.note, "text", `placeholder='모르는 가격·운영 정보는 ${UNC}'`)}
+      <div class="g2">${f("source", "출처", e.source)}${f("checked", "확인 날짜", e.checked, "date")}</div>`,
+      (x) => { if (i === undefined) d.events.push(x); else Object.assign(d.events[i], x); save(); render(); },
+      i === undefined ? null : () => { d.events.splice(i, 1); save(); render(); });
+  }
+  function exDlg(t, i) {
+    const x = i === undefined ? { category: "식비", unitPrice: 0, qty: 1 } : t.expenses[i];
+    open(`<h2>${i === undefined ? "경비 항목 추가" : "경비 항목 수정"}</h2>
+      <label>분류<select name="category">${CATS.map((c) => `<option ${c === x.category ? "selected" : ""}>${c}</option>`).join("")}</select></label>
+      ${f("name", "항목", x.name, "text", "required")}
+      <div class="g2">${f("unitPrice", `단가(${esc(t.currency)})`, x.unitPrice, "number", "step='any' inputmode='decimal'")}${f("qty", "수량", x.qty, "number", "step='any' inputmode='decimal'")}</div>
+      ${f("note", "비고", x.note, "text", `placeholder='가격을 모르면 ${UNC}'`)}
+      <div class="g2">${f("source", "출처", x.source)}${f("checked", "확인 날짜", x.checked, "date")}</div>`,
+      (d) => { d.unitPrice = num(d.unitPrice); d.qty = num(d.qty); if (i === undefined) t.expenses.push(d); else Object.assign(t.expenses[i], d); save(); render(); },
+      i === undefined ? null : () => { t.expenses.splice(i, 1); save(); render(); });
+  }
+  function chkDlg(t) {
+    const cats = [...new Set(t.checklist.map((c) => c.category))];
+    open(`<h2>준비물 추가</h2>
+      <label>분류<input name="category" list="catList" required value="${esc(cats[0] || "기타")}"><datalist id="catList">${cats.map((c) => `<option value="${esc(c)}">`).join("")}</datalist></label>
+      ${f("item", "준비물", "", "text", "required")}<div class="g2">${f("qty", "수량", "1")}${f("note", "비고", "")}</div>`,
+      (d) => { t.checklist.push({ ...d, done: false }); save(); render(); });
+  }
+
+  // ---------- 메뉴 ----------
+  async function saveFile(filename, data, type) {
+    let dlcap = null;
+    if (window.claude && window.claude.use) { try { dlcap = await window.claude.use("downloads"); } catch (e) {} }
+    if (dlcap) { try { await dlcap.save({ filename, data }); } catch (e) {} return; }
+    if (!window.claude) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = filename; a.click(); return; }
+    info("이 화면에서는 파일을 내려받을 수 없어요. 메뉴의 ‘전체 데이터 복사’를 써 주세요.");
+  }
+  function csv(t) {
+    const T = totals(t), q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    return "﻿" + [["분류","항목",`단가(${t.currency})`,"수량",`금액(${t.currency})`,"금액(원)","비고","출처","확인 날짜"].map(q).join(",")]
+      .concat(T.lines.map((x) => [x.category, x.name, x.unitPrice, x.qty, x.amount, Math.round(x.amount * T.rate), x.note, x.source, x.checked].map(q).join(",")))
+      .concat([["총합계","","","",T.local,Math.round(T.krw)].map(q).join(",")]).join("\n");
+  }
+  $("#menuBtn").onclick = (e) => { e.stopPropagation(); $("#menu").hidden = !$("#menu").hidden; };
+  document.addEventListener("click", (e) => { if (!$("#menu").contains(e.target)) $("#menu").hidden = true; });
+  $("#menu").onclick = async (e) => {
+    const a = e.target.dataset.action; if (!a) return;
+    $("#menu").hidden = true;
+    const t = trip() || state.trips[0];
+    if (a === "csv") { if (t) saveFile(`${t.name} 경비.csv`, csv(t), "text/csv"); }
+    if (a === "json") saveFile("travel-planner.json", JSON.stringify(state, null, 1), "application/json");
+    if (a === "copy") { try { await navigator.clipboard.writeText(JSON.stringify(state)); info("전체 데이터를 복사했어요."); } catch (err) { info("복사하지 못했어요."); } }
+    if (a === "paste") open(`<h2>데이터 가져오기</h2><label>복사해 둔 데이터를 붙여넣으세요<textarea name="v" rows="6" required></textarea></label><p class="muted">지금 데이터는 붙여넣은 내용으로 바뀌어요.</p>`, (d) => {
+      try { const s = JSON.parse(d.v); if (!Array.isArray(s.trips)) throw 0; state = s; save(); go({ tripId: null }); } catch (err) { info("형식이 맞지 않아 가져오지 못했어요."); }
+    }, null, "가져오기");
+    if (a === "reset-sample") { if (!SAMPLE) return info("예시 데이터가 없어요."); ask("오사카 예시 여행을 처음 상태로 되돌릴까요? 그 여행에서 고친 내용은 사라져요.", () => { state.trips = state.trips.filter((x) => x.id !== SAMPLE.id); state.trips.unshift(clone(SAMPLE)); save(); go({ tripId: null }); }); }
+  };
+  $("#backBtn").onclick = () => go({ tripId: null });
+  $$("#tabs button").forEach((b) => (b.onclick = () => go({ tab: b.dataset.tab })));
+
+  render();
+}
+
+</script>
+</body>
+</html>
