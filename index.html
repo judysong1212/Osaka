@@ -24,6 +24,7 @@ button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
 .top h1{flex:1;margin:0;font-size:18px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ib{background:none;border:0;color:#fff;font-size:22px;width:44px;height:44px;border-radius:10px}
 .ib:hover{background:rgba(255,255,255,.14)}
+.savebtn{border:0;border-radius:10px;background:#ffd166;color:#1d2330;font-weight:800;font-size:15px;min-height:38px;padding:4px 12px;margin-left:6px;white-space:nowrap}.savebtn:disabled{opacity:.6}
 .status{font-size:12px;opacity:.8;white-space:nowrap}
 .menu{position:fixed;top:60px;right:10px;z-index:30;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.2);display:flex;flex-direction:column;overflow:hidden;min-width:230px}
 .menu button{background:none;border:0;text-align:left;padding:14px 16px;border-bottom:1px solid var(--line)}
@@ -33,6 +34,7 @@ button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
   <button id="backBtn" class="ib" hidden aria-label="여행 목록으로">‹</button>
   <h1 id="title">여행 플래너</h1>
   <span id="status" class="status"></span>
+  <button id="saveBtn" class="savebtn" hidden>💾 저장</button>
   <button id="menuBtn" class="ib" aria-label="메뉴">⋯</button>
 </header>
 <div id="menu" class="menu" hidden>
@@ -258,8 +260,14 @@ const pwStore = {
       const r = await fetch("api/data", { cache: "no-store" });
       if (r.ok && (r.headers.get("content-type") || "").includes("json")) {
         const j = await r.json();
-        SERVER = { etag: j.etag || null, seed: !(j.data && j.data.v === 2) };
+        SERVER = { version: j.version ?? null, seed: !(j.data && j.data.v === 2) };
         if (!SERVER.seed) src = j.data;
+        // 저장 버튼을 안 누르고 나갔던 수정이 있으면(그 사이 서버가 안 바뀌었을 때만) 이어서 보여 줘요
+        try {
+          const dr = JSON.parse(localStorage.getItem("travel-planner:draft") || "null");
+          if (dr && dr.data && dr.base === SERVER.version && !SERVER.seed) { src = dr.data; SERVER.dirty = true; }
+          else if (dr) { localStorage.setItem("travel-planner:draft:old", JSON.stringify(dr)); localStorage.removeItem("travel-planner:draft"); }
+        } catch (e) {}
       }
     } catch (e) {}
   }
@@ -324,28 +332,43 @@ function startApp(TEMPLATE, BASE, SAVED_AT, SERVER) {
     }).catch(() => setStatus("저장 실패"));
     return chain;
   }
-  // ---------- 서버(Vercel) 저장 ----------
-  let pushTimer = null, pushing = false, dirty = false;
-  function pushSoon() { dirty = true; clearTimeout(pushTimer); setStatus("저장 대기…"); pushTimer = setTimeout(pushNow, 1200); }
-  async function pushNow() {
-    if (pushing) { pushTimer = setTimeout(pushNow, 800); return; }
-    pushing = true; dirty = false; setStatus("저장 중…");
+  // ---------- 서버(Vercel) 저장: 고친 뒤 위쪽 [저장] 버튼으로 올려요 ----------
+  const DRAFT = "travel-planner:draft";
+  let pushing = false, dirty = false;
+  const saveBtn = $("#saveBtn");
+  function markDirty() {
+    dirty = true; saveBtn.hidden = false; setStatus("저장 안 됨");
+    try { localStorage.setItem(DRAFT, JSON.stringify({ base: SERVER.version, data: VAULT.current() })); } catch (e) {}
+  }
+  function pushSoon() { markDirty(); }
+  async function pushNow(force) {
+    if (pushing) return;
+    pushing = true; saveBtn.disabled = true; setStatus("저장 중…");
     try {
-      const r = await fetch("api/data", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ data: VAULT.current(), etag: SERVER.etag }) });
+      const r = await fetch("api/data", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ data: VAULT.current(), base: SERVER.version, force: !!force }) });
       const j = await r.json().catch(() => ({}));
-      if (r.ok) { SERVER.etag = j.etag; setStatus(dirty ? "저장 대기…" : "☁️ 저장됨"); }
-      else if (r.status === 409) { setStatus("다른 기기에서 고침"); open(`<h2>새 내용이 있어요</h2><p>다른 사람이 먼저 고친 내용이 있어서 최신 내용으로 다시 불러올게요. 방금 고친 것은 한 번 더 해 주세요.</p>`, () => location.reload(), null, "불러오기"); }
-      else setStatus("저장 실패 · 다시 고치면 재시도");
+      if (r.ok) {
+        SERVER.version = j.version; dirty = false; saveBtn.hidden = true; setStatus("☁️ 저장됨");
+        try { localStorage.removeItem(DRAFT); } catch (e) {}
+      } else if (r.status === 409) {
+        setStatus("저장 안 됨");
+        open(`<h2>다른 사람이 먼저 저장했어요</h2><p>그 사이 다른 기기에서 저장한 내용이 있어요. 어떻게 할까요?</p>
+          <p class="muted">· 내 내용으로 저장: 지금 내 화면 내용으로 덮어써요(다른 사람이 고친 건 사라져요. 예전 버전은 서버에 백업돼요)<br>· 최신 불러오기: 다른 사람이 저장한 내용을 불러와요(내가 방금 고친 건 사라져요)</p>
+          <button type="button" class="btn" id="forceSave" style="width:100%">내 내용으로 저장</button>`, () => { try { localStorage.removeItem(DRAFT); } catch (e) {} location.reload(); }, null, "최신 불러오기");
+        $("#forceSave").onclick = () => { dlg.close(); pushNow(true); };
+      } else setStatus("저장 실패 · 다시 눌러 주세요");
     } catch (e) { setStatus("저장 실패 · 인터넷 확인"); }
-    pushing = false;
+    pushing = false; saveBtn.disabled = false;
   }
   if (SERVER) {
-    setTimeout(() => setStatus("☁️ 함께 보기"), 0);
-    if (SERVER.seed) pushSoon();
-    // 다시 앱으로 돌아왔을 때 다른 사람이 고친 게 있으면 새로 불러와요
+    saveBtn.onclick = () => pushNow(false);
+    if (SERVER.dirty) setTimeout(markDirty, 0); else setTimeout(() => setStatus("☁️ 함께 보기"), 0);
+    if (SERVER.seed) setTimeout(() => pushNow(false), 0);
+    window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+    // 앱으로 돌아왔을 때, 내가 고치던 게 없고 다른 사람이 저장한 게 있으면 새로 불러와요
     document.addEventListener("visibilitychange", async () => {
       if (document.visibilityState !== "visible" || dirty || pushing || dlg.open) return;
-      try { const j = await (await fetch("api/data", { cache: "no-store" })).json(); if (j.etag && j.etag !== SERVER.etag) location.reload(); } catch (e) {}
+      try { const j = await (await fetch("api/data", { cache: "no-store" })).json(); if (j.version && j.version !== SERVER.version) location.reload(); } catch (e) {}
     });
   }
   function schedule() {
