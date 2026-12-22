@@ -394,11 +394,12 @@ function startApp(TEMPLATE, BASE, SAVED_AT) {
           <dt>준비물</dt><dd>${prep}</dd><dt>메모</dt><dd>${esc(t.memo)}</dd></dl></div>
       <div class="card"><h2 style="margin-bottom:6px">일자별 일정</h2>${t.days.map((d, i) => `<button class="daylink" data-day="${i}"><b>DAY ${i + 1}<br><span class="muted">${dl(d.date)}</span></b><span>${esc(d.title || "제목 없음")}<br><span class="muted">일정 ${d.events.length}개</span></span></button>`).join("")}</div>
       ${reviewsCard(t)}
-      <div class="card"><div class="row"><h2>${VAULT.isLocked(t.id) ? "🔒 비밀번호 있음" : "🌐 공개 여행"}</h2><span class="sp"></span><button class="btn s ghost" id="tripPw">${VAULT.isLocked(t.id) ? "비밀번호 바꾸기" : "비밀번호 걸기"}</button></div>
+      <div class="card"><div class="row"><h2>${VAULT.isLocked(t.id) ? "🔒 비밀번호 있음" : "🌐 공개 여행"}</h2><span class="sp"></span>${VAULT.isLocked(t.id) ? `<button class="btn s ghost" id="tripPwOff">비밀번호 해제</button>` : ""}<button class="btn s ghost" id="tripPw">${VAULT.isLocked(t.id) ? "비밀번호 바꾸기" : "비밀번호 걸기"}</button></div>
         <p class="muted" style="margin:6px 0 0">${VAULT.isLocked(t.id) ? "비밀번호를 아는 사람과 관리자만 이 여행을 볼 수 있어요." : "비밀번호가 없어서 이 페이지를 여는 누구나 보고 고칠 수 있어요."}</p></div>
       <div class="row"><span class="sp"></span><button class="btn s danger" id="delTrip">이 여행 삭제</button></div>`;
     $("#editTrip").onclick = () => tripDlg(t);
     $("#tripPw").onclick = () => tripPwDlg(t);
+    if ($("#tripPwOff")) $("#tripPwOff").onclick = () => ask("비밀번호를 해제할까요? 해제하면 이 페이지를 여는 누구나 이 여행을 보고 고칠 수 있어요.", async () => { await VAULT.setTripPw(t.id, ""); save(); render(); info("비밀번호를 해제했어요. 이제 공개 여행이에요."); });
     $("#delTrip").onclick = () => ask(`'${t.name}' 여행을 삭제할까요? 되돌릴 수 없어요.`, () => { state.trips = state.trips.filter((x) => x.id !== t.id); save(); go({ tripId: null }); });
     $$("[data-day]", app).forEach((b) => (b.onclick = () => go({ tab: "schedule", day: +b.dataset.day })));
   }
